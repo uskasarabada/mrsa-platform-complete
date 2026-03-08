@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.venv/
+venv/
+env/
+dist/
+build/
+*.egg
+
+# Node / Next.js
+node_modules/
+frontend/.next/
+frontend/tsconfig.tsbuildinfo
+.npm/
+
+# Misc
+.DS_Store
+*.log
+.env
+.env.local
+.env.*.local
+
+# Test artifacts
+isolates.csv
+test_pipeline.py

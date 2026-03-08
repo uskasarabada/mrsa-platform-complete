@@ -41,3 +41,39 @@ body {
     linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
   background-size: 40px 40px;
 }
+
+/* Shimmer loading skeleton */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(255,255,255,0.04) 25%,
+    rgba(255,255,255,0.09) 50%,
+    rgba(255,255,255,0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.8s infinite linear;
+}
+
+/* Pulse glow ring */
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 0px rgba(13,148,136,0); }
+  50%       { box-shadow: 0 0 18px rgba(13,148,136,0.4); }
+}
+.pulse-glow { animation: pulse-glow 2.5s ease-in-out infinite; }
+
+/* Gradient border animation */
+@keyframes border-flow {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.shadow-glow {
+  box-shadow: 0 0 20px rgba(13,148,136,0.35), 0 4px 16px rgba(0,0,0,0.4);
+}
+.shadow-glow:hover {
+  box-shadow: 0 0 32px rgba(13,148,136,0.5), 0 8px 24px rgba(0,0,0,0.5);
+}

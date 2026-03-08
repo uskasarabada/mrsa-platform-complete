@@ -1,7 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { UploadCloud, FlaskConical, Database, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { FlaskConical, Database, AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import { api } from "@/lib/api";
 import { GlowCard } from "@/components/GlowCard";
@@ -11,28 +11,24 @@ const COLORS = ["#0d9488", "#6366f1"];
 
 export default function DatasetPage() {
   const [summary, setSummary] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError]     = useState<string | null>(null);
-  const [snpFile, setSnpFile] = useState<File | null>(null);
 
-  async function handleLoadDemo() {
-    setLoading(true); setError(null);
+  async function load() {
+    setLoading(true);
+    setError(null);
     try {
       const res = await api.loadDemo();
       setSummary(res.summary);
-    } catch (e: any) { setError(e.message); }
-    finally { setLoading(false); }
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
   }
 
-  async function handleUpload() {
-    if (!snpFile) return;
-    setLoading(true); setError(null);
-    try {
-      const res = await api.uploadDataset(snpFile);
-      setSummary(res.summary);
-    } catch (e: any) { setError(e.message); }
-    finally { setLoading(false); }
-  }
+  // Auto-load from the built-in CSV on mount
+  useEffect(() => { load(); }, []);
 
   const pieData = summary
     ? Object.entries(summary.class_balance as Record<string, number>).map(([name, value]) => ({ name, value }))
@@ -43,78 +39,30 @@ export default function DatasetPage() {
       <SectionHeader
         eyebrow="Step 1"
         title="Dataset Explorer"
-        subtitle="Upload a real SNP dataset or load the synthetic demo. Inspect class balance, missing data, and feature dimensions before training."
+        subtitle="Loaded directly from isolates.csv — NCBI Pathogen Detection data. Inspect class balance, missing data, and feature dimensions before training."
       />
 
-      {/* Actions */}
-      <div className="flex gap-4 mb-8 flex-wrap">
+      {/* Source badge */}
+      <div className="flex items-center gap-3 mb-8">
+        <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-teal/10 border border-teal/25 text-teal-300 text-sm font-medium">
+          <FlaskConical size={14} />
+          isolates.csv — NCBI Pathogen Detection (balanced sample)
+        </div>
         <motion.button
           whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
-          onClick={handleLoadDemo}
+          onClick={load}
           disabled={loading}
-          className="flex items-center gap-2 px-5 py-3 bg-teal text-white rounded-xl font-semibold text-sm hover:bg-teal-400 transition-colors disabled:opacity-50"
+          className="flex items-center gap-2 px-4 py-2 glass border border-white/10 text-slate-300 rounded-xl text-sm hover:border-teal/40 transition-all disabled:opacity-50"
         >
-          <FlaskConical size={16} />
-          {loading ? "Loading…" : "Load Synthetic Demo"}
+          <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+          {loading ? "Loading…" : "Reload"}
         </motion.button>
-
-        <label className="flex items-center gap-2 px-5 py-3 glass border border-white/10 text-slate-200 rounded-xl font-semibold text-sm hover:border-teal/40 transition-all cursor-pointer">
-          <UploadCloud size={16} />
-          {snpFile ? snpFile.name : "Upload SNP CSV"}
-          <input type="file" accept=".csv,.tsv,.txt" className="hidden"
-            onChange={e => {
-              const file = e.target.files?.[0];
-              if (file) {
-                // Basic validation
-                if (file.size > 1024 * 1024 * 1024) { // 1GB
-                  setError("File too large (max 1GB)");
-                  return;
-                }
-                if (!file.name.toLowerCase().match(/\.(csv|tsv|txt)$/)) {
-                  setError("Please upload a CSV, TSV, or TXT file");
-                  return;
-                }
-              }
-              setSnpFile(file ?? null);
-              setError(null);
-            }} />
-        </label>
-
-        {snpFile && (
-          <motion.button
-            whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
-            onClick={handleUpload} disabled={loading}
-            className="px-5 py-3 bg-indigo text-white rounded-xl font-semibold text-sm disabled:opacity-50"
-          >
-            {loading ? "Uploading…" : "Analyze Upload"}
-          </motion.button>
-        )}
       </div>
 
       {error && (
         <div className="flex items-center gap-2 text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 mb-6 text-sm">
           <AlertTriangle size={16} /> {error}
         </div>
-      )}
-
-      {/* Demo note */}
-      {!summary && !loading && (
-        <GlowCard className="p-8 text-center" glow="none">
-          <Database size={36} className="text-slate-600 mx-auto mb-3" />
-          <p className="text-slate-400 mb-1">No dataset loaded.</p>
-          <p className="text-xs text-slate-600 mb-4">Load the demo or upload your own SNP CSV to begin.</p>
-
-          <div className="text-left bg-slate-800/50 rounded-lg p-4 text-xs">
-            <p className="font-semibold text-slate-300 mb-2">Expected CSV Format:</p>
-            <ul className="text-slate-400 space-y-1">
-              <li>• <strong>isolate_id</strong> column (unique sample identifiers)</li>
-              <li>• <strong>oxacillin_resistance</strong> column (0=Susceptible, 1=Resistant)</li>
-              <li>• SNP feature columns (numeric values 0/1 or empty)</li>
-              <li>• Supports CSV, TSV, and TXT files</li>
-              <li>• Automatic separator detection</li>
-            </ul>
-          </div>
-        </GlowCard>
       )}
 
       {loading && (
@@ -130,9 +78,9 @@ export default function DatasetPage() {
           {/* Stat cards */}
           <div className="grid grid-cols-4 gap-4 mb-6">
             {[
-              { label: "Isolates", value: summary.n_rows, color: "text-teal-400" },
-              { label: "Total Columns", value: summary.n_cols, color: "text-indigo-400" },
-              { label: "SNP Features", value: summary.n_snp_features, color: "text-violet-400" },
+              { label: "Isolates",     value: summary.n_rows,          color: "text-teal-400" },
+              { label: "Total Columns", value: summary.n_cols,         color: "text-indigo-400" },
+              { label: "SNP Features", value: summary.n_snp_features,  color: "text-violet-400" },
               { label: "Label Column", value: summary.label_col ?? "auto-detect", color: "text-emerald-400" },
             ].map(({ label, value, color }, i) => (
               <motion.div
@@ -158,7 +106,6 @@ export default function DatasetPage() {
                   </Pie>
                   <Tooltip
                     contentStyle={{ background: "#0f1628", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 8 }}
-                    labelStyle={{ color: "#94a3b8" }}
                   />
                 </PieChart>
               </ResponsiveContainer>

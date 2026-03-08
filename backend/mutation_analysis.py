@@ -513,7 +513,7 @@ class GenomicPredictor:
         self.trained_models = trained_models
         self.feature_names = feature_names
 
-    def predict_from_mutations(self, mutation_descriptions: List[str]) -> Dict[str, Any]:
+    def predict_from_mutations(self, mutation_descriptions: List[str], use_optimized: bool = True) -> Dict[str, Any]:
         """
         Predict resistance based on user-described mutations.
 

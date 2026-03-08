@@ -10,7 +10,13 @@ import { GlowCard } from "@/components/GlowCard";
 import { SectionHeader } from "@/components/SectionHeader";
 import { MODEL_COLORS } from "@/lib/utils";
 
-const MODELS = ["Random Forest", "XGBoost", "Logistic Regression"];
+// All 8 individual models across both ensembles
+const MODELS = [
+  // Ensemble A — tree-based
+  "Random Forest", "XGBoost", "Extra Trees", "Balanced Random Forest",
+  // Ensemble B — linear/kernel
+  "Logistic Regression", "SVM", "Linear SVM", "L2 Regularized LR",
+];
 const KNOWN_MRSA_LOCI = ["mecA", "SCCmec", "pbp2a", "blaZ", "norA", "fusA", "rpoB", "gyrA"];
 
 function isMrsaLocus(feature: string) {
@@ -50,18 +56,35 @@ export default function InsightsPage() {
         subtitle="Identify which SNPs are most predictive of oxacillin resistance. Feature importance and SHAP values rank mutations by their contribution to model predictions."
       />
 
-      {/* Model selector */}
-      <div className="flex gap-2 mb-8">
-        {MODELS.map(m => (
-          <button key={m} onClick={() => selectModel(m)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium border transition-all ${
-              model === m ? "text-white border-opacity-60 bg-opacity-20" : "text-slate-500 border-white/10 hover:border-white/20"
-            }`}
-            style={model === m ? { borderColor: MODEL_COLORS[m], backgroundColor: MODEL_COLORS[m] + "22", color: MODEL_COLORS[m] } : {}}
-          >
-            {m}
-          </button>
-        ))}
+      {/* Model selector — Ensemble A */}
+      <div className="mb-2">
+        <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1.5 px-1">Ensemble A — Tree-based</p>
+        <div className="flex flex-wrap gap-2 mb-4">
+          {["Random Forest", "XGBoost", "Extra Trees", "Balanced Random Forest"].map(m => (
+            <button key={m} onClick={() => selectModel(m)}
+              className={`px-4 py-2 rounded-lg text-sm font-medium border transition-all ${
+                model === m ? "border-opacity-60 bg-opacity-20" : "text-slate-500 border-white/10 hover:border-white/20"
+              }`}
+              style={model === m ? { borderColor: MODEL_COLORS[m] ?? "#0d9488", backgroundColor: (MODEL_COLORS[m] ?? "#0d9488") + "22", color: MODEL_COLORS[m] ?? "#0d9488" } : {}}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        {/* Ensemble B */}
+        <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1.5 px-1">Ensemble B — Linear / Kernel</p>
+        <div className="flex flex-wrap gap-2 mb-6">
+          {["Logistic Regression", "SVM", "Linear SVM", "L2 Regularized LR"].map(m => (
+            <button key={m} onClick={() => selectModel(m)}
+              className={`px-4 py-2 rounded-lg text-sm font-medium border transition-all ${
+                model === m ? "border-opacity-60 bg-opacity-20" : "text-slate-500 border-white/10 hover:border-white/20"
+              }`}
+              style={model === m ? { borderColor: MODEL_COLORS[m] ?? "#6366f1", backgroundColor: (MODEL_COLORS[m] ?? "#6366f1") + "22", color: MODEL_COLORS[m] ?? "#6366f1" } : {}}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Biological context note */}

@@ -10,8 +10,14 @@ export function pct(val: number) {
 }
 
 export const MODEL_COLORS: Record<string, string> = {
-  "Logistic Regression": "#6366f1",
-  "Random Forest":       "#0d9488",
-  "XGBoost":             "#f59e0b",
-  "SVM":                 "#8b5cf6",
+  // Ensemble A — tree-based
+  "Random Forest":          "#0d9488",
+  "XGBoost":                "#f59e0b",
+  "Extra Trees":            "#10b981",
+  "Balanced Random Forest": "#14b8a6",
+  // Ensemble B — linear/kernel
+  "Logistic Regression":    "#6366f1",
+  "SVM":                    "#8b5cf6",
+  "Linear SVM":             "#a78bfa",
+  "L2 Regularized LR":      "#818cf8",
 };

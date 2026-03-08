@@ -1,0 +1,213 @@
+{
+  "mecA": {
+    "full_name": "Methicillin resistance gene A",
+    "mechanism": "Encodes PBP2a (penicillin-binding protein 2a) \u2014 has low affinity for \u03b2-lactam antibiotics. Even in the presence of oxacillin/methicillin, PBP2a continues cell wall synthesis, rendering the drug ineffective.",
+    "drug_class": "\u03b2-lactams (oxacillin, methicillin, all penicillins, cephalosporins)",
+    "priority": "critical",
+    "mrsa_defining": true,
+    "promoter_relevant": true,
+    "card_aro": "ARO:3000616",
+    "citations": [
+      "Li et al. (2025) Antibiotics 14(8):771",
+      "CDC MRSA Lab Methods (2024)",
+      "Wertheim et al. (2005) Lancet Infect Dis 5(12):751"
+    ],
+    "clinical_note": "Primary diagnostic marker for MRSA. mecA promoter mutations alter PBP2a expression levels \u2014 a critical finding per Zhang et al. (2022)."
+  },
+  "mecC": {
+    "full_name": "Methicillin resistance gene C (divergent mecA homolog)",
+    "mechanism": "Divergent mecA homolog \u2014 produces a PBP2a variant with similar \u03b2-lactam resistance. Less common than mecA but clinically significant.",
+    "drug_class": "\u03b2-lactams (oxacillin, methicillin)",
+    "priority": "critical",
+    "mrsa_defining": true,
+    "promoter_relevant": true,
+    "card_aro": "ARO:3001209",
+    "citations": [
+      "Li et al. (2025) Antibiotics 14(8):771"
+    ],
+    "clinical_note": "MRSA-defining. Standard mecA PCR may miss mecC \u2014 molecular typing required."
+  },
+  "blaZ": {
+    "full_name": "\u03b2-lactamase Z",
+    "mechanism": "Encodes a serine \u03b2-lactamase that hydrolyzes the \u03b2-lactam ring of penicillins. Does not confer oxacillin resistance (not MRSA-defining) but commonly co-occurs with mecA.",
+    "drug_class": "Penicillins (ampicillin, amoxicillin)",
+    "priority": "high",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3000557",
+    "citations": [
+      "PMC3676290 \u2014 mecA, erm, tet, blaZ most common resistance genes",
+      "Zhang et al. (2022) Bioinformatics 38(2):325"
+    ],
+    "clinical_note": "Often plasmid-encoded; horizontal gene transfer increases spread."
+  },
+  "erm(A)": {
+    "full_name": "Erythromycin ribosome methyltransferase A",
+    "mechanism": "23S rRNA methyltransferase \u2014 modifies ribosomal target, blocking macrolide/lincosamide/streptogramin binding",
+    "drug_class": "MLS antibiotics (erythromycin, clindamycin, streptogramins)",
+    "priority": "high",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3000194",
+    "citations": [
+      "Zhang et al. (2022)",
+      "PMC3676290"
+    ]
+  },
+  "erm(B)": {
+    "full_name": "Erythromycin ribosome methyltransferase B",
+    "mechanism": "23S rRNA methyltransferase \u2014 ribosomal target modification",
+    "drug_class": "MLS antibiotics",
+    "priority": "high",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3000195",
+    "citations": [
+      "Zhang et al. (2022)"
+    ]
+  },
+  "erm(C)": {
+    "full_name": "Erythromycin ribosome methyltransferase C",
+    "mechanism": "23S rRNA methyltransferase \u2014 ribosomal target modification. Most common erm gene in S. aureus.",
+    "drug_class": "MLS antibiotics, macrolides",
+    "priority": "high",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3000196",
+    "citations": [
+      "Zhang et al. (2022)",
+      "PMC3676290"
+    ]
+  },
+  "tet(K)": {
+    "full_name": "Tetracycline resistance K (efflux)",
+    "mechanism": "MFS efflux pump \u2014 actively exports tetracycline from the cell",
+    "drug_class": "Tetracyclines",
+    "priority": "moderate",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3000188",
+    "citations": [
+      "PMC3676290",
+      "Zhang et al. (2022)"
+    ]
+  },
+  "tet(M)": {
+    "full_name": "Tetracycline resistance M (ribosomal protection)",
+    "mechanism": "Ribosomal protection protein \u2014 displaces tetracycline from ribosomal A-site",
+    "drug_class": "Tetracyclines",
+    "priority": "moderate",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3000190",
+    "citations": [
+      "PMC3676290"
+    ]
+  },
+  "tet(L)": {
+    "full_name": "Tetracycline resistance L (efflux)",
+    "mechanism": "MFS efflux pump \u2014 active drug export",
+    "drug_class": "Tetracyclines",
+    "priority": "moderate",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3000189",
+    "citations": [
+      "Zhang et al. (2022)"
+    ]
+  },
+  "vanA": {
+    "full_name": "Vancomycin resistance A",
+    "mechanism": "D-Ala:D-Lac ligase \u2014 alters peptidoglycan precursor terminus from D-Ala-D-Ala to D-Ala-D-Lac, dramatically reducing vancomycin binding affinity.",
+    "drug_class": "Glycopeptides (vancomycin, teicoplanin) \u2014 listed as MRSA treatment by Li et al. (2025)",
+    "priority": "critical",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3000601",
+    "citations": [
+      "Li et al. (2025) \u2014 vancomycin as MRSA treatment"
+    ],
+    "clinical_note": "VRSA (vancomycin-resistant S. aureus) \u2014 major clinical concern."
+  },
+  "vanB": {
+    "full_name": "Vancomycin resistance B",
+    "mechanism": "D-Ala:D-Lac ligase \u2014 altered peptidoglycan target (teicoplanin-susceptible variant)",
+    "drug_class": "Vancomycin",
+    "priority": "critical",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3000602",
+    "citations": [
+      "Li et al. (2025)"
+    ]
+  },
+  "aac(6')-aph(2'')": {
+    "full_name": "Bifunctional aminoglycoside acetyltransferase/phosphotransferase",
+    "mechanism": "Enzymatic modification of aminoglycoside \u2014 reduces ribosomal binding",
+    "drug_class": "Aminoglycosides (gentamicin, tobramycin) \u2014 gentamicin listed as MRSA treatment by Li et al. (2025)",
+    "priority": "high",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3000099",
+    "citations": [
+      "Li et al. (2025) \u2014 gentamicin as MRSA treatment"
+    ]
+  },
+  "mprF": {
+    "full_name": "Multiple peptide resistance factor",
+    "mechanism": "Lysylphosphatidylglycerol synthase/translocase \u2014 modifies membrane charge, repelling cationic daptomycin. Mutations cause mec-independent resistance (PMC10583679).",
+    "drug_class": "Daptomycin, cationic antimicrobial peptides \u2014 daptomycin is MRSA treatment (Li et al. 2025)",
+    "priority": "high",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3003397",
+    "citations": [
+      "Li et al. (2025) \u2014 daptomycin as MRSA treatment",
+      "PMC10583679 \u2014 mec-independent resistance"
+    ],
+    "clinical_note": "Key mec-independent resistance mechanism \u2014 whole-genome context critical."
+  },
+  "norA": {
+    "full_name": "Norfloxacin resistance A (efflux pump)",
+    "mechanism": "MFS-family efflux pump \u2014 exports fluoroquinolones from cell",
+    "drug_class": "Fluoroquinolones",
+    "priority": "moderate",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3000659",
+    "citations": [
+      "Zhang et al. (2022)"
+    ]
+  },
+  "dfrA": {
+    "full_name": "Dihydrofolate reductase A",
+    "mechanism": "Acquired DHFR \u2014 low affinity for trimethoprim, maintains folate synthesis",
+    "drug_class": "Trimethoprim",
+    "priority": "moderate",
+    "mrsa_defining": false,
+    "citations": [
+      "Zhang et al. (2022)"
+    ]
+  },
+  "dfrG": {
+    "full_name": "Dihydrofolate reductase G",
+    "mechanism": "Acquired DHFR \u2014 trimethoprim resistance via target replacement",
+    "drug_class": "Trimethoprim",
+    "priority": "moderate",
+    "mrsa_defining": false,
+    "citations": [
+      "Zhang et al. (2022)"
+    ]
+  },
+  "fusA": {
+    "full_name": "Elongation factor G (fusidic acid resistance)",
+    "mechanism": "Mutations in EF-G \u2014 prevents fusidic acid from stabilizing EF-G:ribosome complex",
+    "drug_class": "Fusidic acid",
+    "priority": "moderate",
+    "mrsa_defining": false,
+    "card_aro": "ARO:3000218",
+    "citations": [
+      "Zhang et al. (2022)"
+    ]
+  },
+  "rpoB": {
+    "full_name": "RNA polymerase \u03b2-subunit (rifampicin resistance)",
+    "mechanism": "Promoter/coding region mutations alter RNA polymerase \u2014 key promoter region gene per research",
+    "drug_class": "Rifampicin",
+    "priority": "moderate",
+    "mrsa_defining": false,
+    "promoter_relevant": true,
+    "citations": [
+      "Wertheim et al. (2005) \u2014 nasal carriage and promoter mutations",
+      "Science (2025) \u2014 promoter region importance"
+    ]
+  }
+}

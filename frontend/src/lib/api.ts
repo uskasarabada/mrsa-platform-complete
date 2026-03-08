@@ -9,23 +9,48 @@ async function req<T>(path: string, opts?: RequestInit): Promise<T> {
   return res.json();
 }
 
+const J = (body: any): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
 export const api = {
-  health:       ()            => req<{ status: string; demo_ready: boolean }>("/health"),
-  loadDemo:     ()            => req<any>("/demo"),
-  datasetSummary: ()          => req<any>("/dataset/summary"),
-  preprocess:   (body: any)   => req<any>("/preprocess", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-  train:        (body: any)   => req<any>("/train",      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-  results:      ()            => req<any>("/results"),
-  insights:     (model: string) => req<any>(`/insights/${encodeURIComponent(model)}`),
-  testIsolates: ()            => req<any>("/test-isolates"),
-  predictSample:(id: string, ensembleMode?: string)  => req<any>(`/predict/sample/${encodeURIComponent(id)}${ensembleMode ? `?ensemble_mode=${ensembleMode}` : ''}`),
-  predictCustom:(body: any)   => req<any>("/predict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  // Core dataset & training
+  health:          () => req<any>("/health"),
+  modelStatus:     () => req<any>("/model-status"),
+  loadDemo:        () => req<any>("/demo"),
+  datasetSummary:  () => req<any>("/dataset/summary"),
+  preprocess:      (body: any)     => req<any>("/preprocess", J(body)),
+  train:           (body: any)     => req<any>("/train",      J(body)),
+  results:         ()              => req<any>("/results"),
+  analytics:       ()              => req<any>("/analytics"),
+  insights:        (model: string) => req<any>(`/insights/${encodeURIComponent(model)}`),
 
-  // Mutation-based prediction APIs
-  predictMutations: (body: { mutations: string[] }) => req<any>("/predict/mutations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-  analyzeMutation: (mutation: string) => req<any>(`/mutations/analyze/${encodeURIComponent(mutation)}`),
-  getGeneResearch: (gene: string) => req<any>(`/research/${encodeURIComponent(gene)}`),
+  // Test-set prediction
+  testIsolates:    () => req<any>("/test-isolates"),
+  predictSample:   (id: string, ensembleMode?: string) =>
+    req<any>(`/predict/sample/${encodeURIComponent(id)}${ensembleMode ? `?ensemble_mode=${ensembleMode}` : ""}`),
 
+  // CSV-driven SNP predictor (no upload needed)
+  features:             () => req<{ feature_names: string[] }>("/features"),
+  isolatesList:         () => req<{ isolates: { id: string; label: number }[] }>("/isolates"),
+  isolateValues:        (id: string) =>
+    req<{ isolate_id: string; values: Record<string, number>; label: number }>(`/isolates/${encodeURIComponent(id)}`),
+  predictCustomProfile: (body: { snp_profile: Record<string, number>; model?: string }) =>
+    req<any>("/predict/custom", J(body)),
+  autoTrain:            () => req<any>("/auto-train", { method: "POST" }),
+
+  // Legacy custom predict
+  predictCustom:   (body: any) => req<any>("/predict", J(body)),
+
+  // Mutation analysis
+  predictMutations: (body: { mutations: string[] }) => req<any>("/predict/mutations", J(body)),
+  analyzeMutation:  (mutation: string) => req<any>(`/mutations/analyze/${encodeURIComponent(mutation)}`),
+  getGeneResearch:  (gene: string)     => req<any>(`/research/${encodeURIComponent(gene)}`),
+  analyzeScenario:  (scenario: string) => req<any>("/analyze/scenario", J({ scenario })),
+
+  // File upload (kept for compatibility)
   uploadDataset: async (snpFile: File, metaFile?: File) => {
     const fd = new FormData();
     fd.append("snp_file", snpFile);

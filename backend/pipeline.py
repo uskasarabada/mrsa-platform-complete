@@ -56,7 +56,6 @@ def _build_ensemble_a_models() -> dict[str, Any]:
             colsample_bytree=0.8,       # Feature subsampling
             scale_pos_weight=1,         # Will be adjusted based on class balance
             eval_metric="auc",          # Optimize for AUC
-            early_stopping_rounds=20,   # Prevent overfitting
             random_state=42,
             verbosity=0,
         ),
@@ -141,7 +140,12 @@ def _evaluate(model, X_test: np.ndarray, y_test: np.ndarray) -> dict:
     )
 
     y_pred = model.predict(X_test)
-    y_proba = model.predict_proba(X_test)[:, 1]
+    if hasattr(model, "predict_proba"):
+        y_proba = model.predict_proba(X_test)[:, 1]
+    else:
+        # LinearSVC — use decision function + sigmoid
+        scores = model.decision_function(X_test)
+        y_proba = 1 / (1 + np.exp(-scores))
 
     # Basic metrics
     accuracy = accuracy_score(y_test, y_pred)
@@ -317,64 +321,113 @@ def train_combined_ensemble(
     feature_names: list[str],
     run_cv: bool = True,
 ) -> dict:
-    """Train Combined Ensemble: Uses both A and B with meta-learner."""
-    # Calculate class weights for meta-learner
+    """
+    Full three-level training hierarchy per Zhang et al. (2022) ensemble recommendation:
+
+    Level 1 — Individual models trained independently on all AMR features:
+      Ensemble A: Random Forest, XGBoost, Extra Trees, Balanced RF  (non-linear; best for AMR per Zhang 2022)
+      Ensemble B: Logistic Regression, SVM (RBF), Linear SVM, L2-LR (linear/kernel)
+
+    Level 2 — Each ensemble aggregates its individual model predictions (probability averaging).
+
+    Level 3 — Meta-learner (Logistic Regression stacking) takes Ensemble A + B outputs
+              and learns optimal weights for the final MRSA/MSSA prediction.
+
+    Research basis:
+      - Non-linear ensemble (RF + XGBoost + SVM) best captures polygenic AMR patterns (Zhang et al. 2022)
+      - Each model sees full feature context (whole genome) — resistance from many genes (PMC3676290)
+      - Stacking meta-learner learns which ensemble is more reliable for specific gene patterns
+    """
     from sklearn.utils.class_weight import compute_class_weight
-    class_weights = compute_class_weight('balanced', classes=np.unique(y_train), y=y_train)
-    class_weight_dict = dict(zip(np.unique(y_train), class_weights))
 
-    # Train individual ensembles
+    logger.info("="*60)
+    logger.info("LEVEL 1+2: Training Ensemble A — Tree-based models")
+    logger.info("  (Random Forest, XGBoost, Extra Trees, Balanced RF)")
+    logger.info("  Research: non-linear models best for polygenic AMR (Zhang et al. 2022)")
+
+    # Level 1+2: Train Ensemble A (tree-based, non-linear) ─────────────────
     ensemble_a = train_ensemble_a(X_train, X_test, y_train, y_test, feature_names, run_cv)
+    a_models   = ensemble_a["trained_models"]
+
+    logger.info("-"*60)
+    logger.info("LEVEL 1+2: Training Ensemble B — Linear/kernel models")
+    logger.info("  (Logistic Regression, SVM RBF, Linear SVM, L2-LR)")
+
+    # Level 1+2: Train Ensemble B (linear/kernel) ──────────────────────────
     ensemble_b = train_ensemble_b(X_train, X_test, y_train, y_test, feature_names, run_cv)
+    b_models   = ensemble_b["trained_models"]
 
-    # Get predictions from both ensembles for meta-learning
-    a_models = ensemble_a["trained_models"]
-    b_models = ensemble_b["trained_models"]
+    # Level 3: Meta-learner stacking ───────────────────────────────────────
+    logger.info("="*60)
+    logger.info("LEVEL 3: Meta-learner stacking (Ensemble A + B → final prediction)")
 
-    # Create meta-features using predictions from both ensembles
+    class_weights      = compute_class_weight("balanced", classes=np.unique(y_train), y=y_train)
+    class_weight_dict  = dict(zip(np.unique(y_train), class_weights))
+
+    # Ensemble A and B produce probability estimates → meta-features
     a_preds_train = _get_ensemble_predictions(a_models, X_train)
     b_preds_train = _get_ensemble_predictions(b_models, X_train)
-    a_preds_test = _get_ensemble_predictions(a_models, X_test)
-    b_preds_test = _get_ensemble_predictions(b_models, X_test)
+    a_preds_test  = _get_ensemble_predictions(a_models, X_test)
+    b_preds_test  = _get_ensemble_predictions(b_models, X_test)
 
-    # Combine predictions as meta-features
     meta_X_train = np.column_stack([a_preds_train, b_preds_train])
-    meta_X_test = np.column_stack([a_preds_test, b_preds_test])
+    meta_X_test  = np.column_stack([a_preds_test,  b_preds_test])
 
-    # Train meta-learner (Logistic Regression) with class weights
     meta_learner = LogisticRegression(
-        random_state=42,
-        class_weight=class_weight_dict,
-        max_iter=1000
+        random_state=42, class_weight=class_weight_dict, max_iter=1000
     )
     meta_learner.fit(meta_X_train, y_train)
 
-    # Evaluate meta-learner
     meta_metrics = _evaluate(meta_learner, meta_X_test, y_test)
-    meta_cv = _cross_validate(meta_learner, np.vstack([meta_X_train, meta_X_test]),
-                            np.concatenate([y_train, y_test])) if run_cv else {}
+    meta_cv = (
+        _cross_validate(
+            meta_learner,
+            np.vstack([meta_X_train, meta_X_test]),
+            np.concatenate([y_train, y_test]),
+        )
+        if run_cv else {}
+    )
 
-    # Get feature importance for meta-learner
-    meta_fi = [{"feature": f"ensemble_{'a' if i < len(a_models) else 'b'}_pred",
-               "importance": abs(coef)}
-              for i, coef in enumerate(meta_learner.coef_[0])]
+    # Meta-learner ensemble weights (coefficients = how much it trusts each sub-ensemble)
+    meta_fi = [
+        {"feature": f"Ensemble_{'A' if i == 0 else 'B'}_output", "importance": float(abs(coef))}
+        for i, coef in enumerate(meta_learner.coef_[0])
+    ]
+
+    logger.info(
+        f"FINAL META-ENSEMBLE — "
+        f"F1={meta_metrics['f1']:.4f}  "
+        f"ROC-AUC={meta_metrics['roc_auc']:.4f}  "
+        f"Accuracy={meta_metrics['accuracy']:.4f}"
+    )
+    logger.info("="*60)
 
     return {
-        "ensemble_name": "Combined Ensemble",
+        "ensemble_name": "Combined Ensemble (3-Level: Individual → A/B → Meta)",
         "individual_ensembles": {
             "Ensemble A": ensemble_a,
             "Ensemble B": ensemble_b,
         },
         "meta_learner": {
-            "model": meta_learner,
-            "metrics": meta_metrics,
+            "model":             meta_learner,
+            "metrics":           meta_metrics,
             "feature_importance": meta_fi,
-            "cv_roc_auc": meta_cv,
+            "cv_roc_auc":        meta_cv,
+            "ensemble_weights": {
+                "Ensemble A weight": float(abs(meta_learner.coef_[0][0])),
+                "Ensemble B weight": float(abs(meta_learner.coef_[0][1])),
+            },
         },
         "trained_models": {
-            "Ensemble A": a_models,
-            "Ensemble B": b_models,
+            "Ensemble A":  a_models,
+            "Ensemble B":  b_models,
             "Meta Learner": meta_learner,
+        },
+        "training_hierarchy": {
+            "level_1": "Individual models trained independently (full AMR feature set)",
+            "level_2": "Ensemble A (tree-based) + Ensemble B (linear/kernel) average predictions",
+            "level_3": "Meta-learner stacks A+B outputs — learns optimal ensemble weighting",
+            "rationale": "Zhang et al. (2022): non-linear ensemble + stacking captures polygenic resistance",
         },
     }
 
@@ -414,9 +467,14 @@ def _train_ensemble(
         }
         logger.info(f"  {model_name} → AUC={metrics['roc_auc']}, F1={metrics['f1']}")
 
-    # Ensemble-level aggregation (simple averaging)
-    ensemble_pred_proba = np.mean([model.predict_proba(X_test) for model in trained_models.values()], axis=0)
-    ensemble_pred = (ensemble_pred_proba[:, 1] > 0.5).astype(int)
+    # Ensemble-level aggregation (simple averaging; handles LinearSVC via sigmoid)
+    proba_class1 = np.mean([
+        m.predict_proba(X_test)[:, 1] if hasattr(m, "predict_proba")
+        else (lambda x: 1 / (1 + np.exp(-x)))(m.decision_function(X_test))
+        for m in trained_models.values()
+    ], axis=0)
+    ensemble_pred_proba = np.column_stack([1 - proba_class1, proba_class1])
+    ensemble_pred = (proba_class1 > 0.5).astype(int)
 
     ensemble_metrics = {
         "accuracy": round(float(accuracy_score(y_test, ensemble_pred)), 4),

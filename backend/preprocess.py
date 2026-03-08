@@ -10,8 +10,10 @@ Column name config — adjust to match your dataset:
   LABEL_COL      : binary resistance phenotype column
 """
 
+import csv
 import io
 import logging
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -20,6 +22,208 @@ from sklearn.model_selection import train_test_split
 from sklearn.feature_selection import VarianceThreshold
 
 logger = logging.getLogger(__name__)
+
+# ── MRSA-research-aligned gene sets ────────────────────────────────────────
+# Per CDC (2024), Li et al. (2025), and PMC3676290:
+#   mecA/mecC → PBP2a production → primary MRSA determinant
+#   MRSA resistance is polygenic (Zhang et al. 2022), but mecA/mecC defines the phenotype
+
+# Primary MRSA-defining genes: mecA/mecC → PBP2a → blocks β-lactam binding
+_MRSA_PRIMARY_GENES = {"mecA", "mecC"}
+
+# Key secondary resistance genes co-occurring in MRSA (PMC3676290; Zhang et al. 2022)
+# erm* (MLS), tet* (tetracycline), blaZ (β-lactamase), vanA/B (vancomycin), mprF (daptomycin)
+_MRSA_SECONDARY_GENES = {
+    "blaZ",
+    "erm(A)", "erm(B)", "erm(C)",
+    "tet(K)", "tet(M)", "tet(L)",
+    "vanA", "vanB",
+    "aac(6')-aph(2'')", "aph(3')-IIIa",
+    "mprF", "norA", "fusA", "rpoB",
+    "dfrA", "dfrG",
+    "aadD", "str", "spc",
+    "qacA", "qacB",
+}
+
+# Intrinsic/near-constant — excluded from features (not informative)
+_INTRINSIC_GENES = {"fosX", "vga(G)", "mgrB"}
+
+
+def load_isolates_csv(path: Path, sample_size: int = 5000) -> pd.DataFrame:
+    """
+    Convert an NCBI Pathogen Detection isolates CSV (S. aureus or fallback) into
+    the standard binary-feature format expected by the ML pipeline.
+
+    Research alignment (Li et al. 2025; Zhang et al. 2022; CDC 2024):
+    - Resistance label = mecA OR mecC present (MRSA-defining per PBP2a mechanism)
+    - All acquired AMR genes encoded as binary features (whole-genome context)
+    - Balanced sampling: equal resistant/susceptible rows
+    - SNP distance features (Min-same, Min-diff) included as continuous features
+
+    Output columns:
+      isolate_id            — Strain field
+      gene_mecA, gene_mecC  — primary MRSA determinants (PBP2a)
+      gene_<name>           — 1/0 per other acquired AMR gene
+      gene_mecA_or_mecC     — combined MRSA primary marker (convenience feature)
+      min_same, min_diff    — SNP distance numerics
+      oxacillin_resistance  — 1 if mecA OR mecC present (true MRSA), else 0
+    """
+    logger.info(
+        f"Loading NCBI AMR CSV from {path.name} "
+        f"(MRSA labeling: mecA/mecC presence; sampling up to {sample_size} rows per class)"
+    )
+
+    # Chunked reading handles large files (NCBI S. aureus is 2–3 M rows)
+    # Two-pass: first try standard parsing, then fallback to QUOTE_NONE for malformed quoting
+    def _read_chunks(extra_kwargs: dict) -> pd.DataFrame:
+        chunks = []
+        rows_read = 0
+        for chunk in pd.read_csv(
+            path,
+            chunksize=100_000,
+            on_bad_lines="skip",
+            engine="python",
+            dtype=str,
+            **extra_kwargs,
+        ):
+            chunk = chunk.rename(columns={"#Organism group": "organism_group"})
+            chunks.append(chunk)
+            rows_read += len(chunk)
+            if rows_read >= 600_000:
+                break
+        return pd.concat(chunks, ignore_index=True) if chunks else pd.DataFrame()
+
+    try:
+        df = _read_chunks({})
+    except Exception as first_err:
+        logger.warning(
+            f"Standard CSV parse failed ({first_err}). "
+            "Retrying with QUOTE_NONE to handle malformed quoting..."
+        )
+        try:
+            df = _read_chunks({"quoting": csv.QUOTE_NONE, "quotechar": None})
+        except Exception as second_err:
+            raise ValueError(
+                f"Cannot parse {path.name}. "
+                f"First attempt: {first_err}. Second attempt: {second_err}"
+            )
+    logger.info(f"  Read {len(df):,} rows")
+
+    # ── Parse AMR genotypes column ─────────────────────────────────────
+    # Format: "gene1=STATUS,gene2=STATUS,..." (NCBI AMRFinder output)
+    def _parse_genes(s: str) -> set:
+        if not isinstance(s, str) or not s.strip():
+            return set()
+        genes = set()
+        for token in s.split(","):
+            gene = token.split("=")[0].strip().strip('"').strip()
+            if gene and gene not in _INTRINSIC_GENES:
+                genes.add(gene)
+        return genes
+
+    # Try alternate column names used by different NCBI export formats
+    amr_col = next(
+        (c for c in ["AMR genotypes", "AMR_genotypes", "amr_genotypes", "genotype"] if c in df.columns),
+        None,
+    )
+    if amr_col is None:
+        # Attempt to detect AMR column by content
+        for col in df.columns:
+            sample_vals = df[col].dropna().head(20)
+            if sample_vals.astype(str).str.contains("=").any():
+                amr_col = col
+                break
+
+    if amr_col is None:
+        raise ValueError(
+            f"Cannot find AMR genotypes column in {path.name}. "
+            f"Available columns: {list(df.columns[:20])}"
+        )
+
+    df["_acquired_genes"] = df[amr_col].apply(_parse_genes)
+
+    # ── MRSA resistance label (research-aligned) ───────────────────────
+    # mecA or mecC = PBP2a production = oxacillin/methicillin resistance
+    # This is the primary MRSA diagnostic marker per CDC (2024) and Li et al. (2025)
+    df["_mrsa_primary"] = df["_acquired_genes"].apply(
+        lambda g: bool(g & _MRSA_PRIMARY_GENES)
+    )
+    df["oxacillin_resistance"] = df["_mrsa_primary"].astype(int)
+
+    # ── Collect all unique acquired genes across the full loaded dataset ─
+    all_acquired: set = set()
+    for genes in df["_acquired_genes"]:
+        all_acquired.update(genes)
+    all_acquired_sorted = sorted(all_acquired)
+    logger.info(
+        f"  Unique acquired genes: {len(all_acquired_sorted)} | "
+        f"mecA present: {df['_mrsa_primary'].sum():,} rows"
+    )
+
+    # ── Balanced class sampling ────────────────────────────────────────
+    resistant   = df[df["oxacillin_resistance"] == 1]
+    susceptible = df[df["oxacillin_resistance"] == 0]
+    n_each = min(sample_size // 2, len(resistant), len(susceptible))
+    if n_each == 0:
+        n_each = min(len(resistant), len(susceptible))
+    if n_each == 0:
+        raise ValueError(
+            f"No mecA/mecC-positive isolates found in {path.name}. "
+            "Check that the file contains S. aureus AMR data."
+        )
+
+    sampled = pd.concat([
+        resistant.sample(n=n_each, random_state=42),
+        susceptible.sample(n=n_each, random_state=42),
+    ]).reset_index(drop=True)
+
+    logger.info(f"  Balanced sample: {n_each} resistant + {n_each} susceptible")
+
+    # ── Binary gene feature columns ────────────────────────────────────
+    def _safe_col(name: str) -> str:
+        return (
+            "gene_"
+            + name.replace("(", "").replace(")", "").replace("-", "_")
+                  .replace("/", "_").replace("'", "").replace(" ", "_")
+        )
+
+    for gene in all_acquired_sorted:
+        col = _safe_col(gene)
+        gene_set = {gene}
+        sampled[col] = sampled["_acquired_genes"].apply(lambda g: 1 if g & gene_set else 0)
+
+    # Combined primary marker convenience feature
+    sampled["gene_mecA_or_mecC"] = sampled["_acquired_genes"].apply(
+        lambda g: 1 if g & _MRSA_PRIMARY_GENES else 0
+    )
+
+    # ── Numerical SNP distance features ───────────────────────────────
+    sampled["min_same"] = pd.to_numeric(
+        sampled.get("Min-same", pd.Series(dtype=float)), errors="coerce"
+    )
+    sampled["min_diff"] = pd.to_numeric(
+        sampled.get("Min-diff", pd.Series(dtype=float)), errors="coerce"
+    )
+
+    # ── Isolate ID ─────────────────────────────────────────────────────
+    id_col = next(
+        (c for c in ["Strain", "isolate_id", "Isolate", "id", "sample_id"] if c in sampled.columns),
+        None,
+    )
+    sampled["isolate_id"] = sampled[id_col].astype(str) if id_col else sampled.index.astype(str)
+
+    # ── Final column selection ─────────────────────────────────────────
+    gene_cols = [_safe_col(g) for g in all_acquired_sorted] + ["gene_mecA_or_mecC"]
+    feature_cols = gene_cols + ["min_same", "min_diff"]
+    keep = ["isolate_id"] + [c for c in feature_cols if c in sampled.columns] + ["oxacillin_resistance"]
+    sampled = sampled[keep].reset_index(drop=True)
+
+    n_features = len([c for c in feature_cols if c in sampled.columns])
+    logger.info(
+        f"  Final dataset: {len(sampled)} rows × {n_features} features "
+        f"(resistant={n_each} [mecA/mecC+], susceptible={n_each} [mecA/mecC-])"
+    )
+    return sampled
 
 # ── Column configuration ───────────────────────────────────────────────────
 ISOLATE_ID_COL = "isolate_id"           # Change to match your data
@@ -377,12 +581,28 @@ def preprocess(
     y = df["_label"].values
     class_counts = {int(k): int(v) for k, v in zip(*np.unique(y, return_counts=True))}
 
-    # 8 ── Stratified train/test split
+    # 8 ── Stratified train/test split (adaptive for very small datasets)
+    n_classes = len(np.unique(y))
+    min_test_samples = n_classes * 2  # need ≥2 samples per class in test set
+    adaptive_test_size = max(test_size, min_test_samples / len(y))
+    # Cap at 40% so we always keep a meaningful training set
+    adaptive_test_size = min(adaptive_test_size, 0.40)
+    # If dataset is truly too tiny to split, raise a clear error early
+    if len(y) < n_classes * 4:
+        raise ValueError(
+            f"Dataset too small ({len(y)} samples, {n_classes} classes). "
+            "Need at least 4 samples per class after filtering. "
+            "Check that isolates.csv contains S. aureus AMR data with mecA/mecC genes."
+        )
+    # Disable stratify if any class has < 2 members (would crash sklearn)
+    use_stratify = all(
+        (y == c).sum() >= 2 for c in np.unique(y)
+    )
     X_train, X_test, y_train, y_test, ids_train, ids_test = train_test_split(
         X, y, isolate_ids,
-        test_size=test_size,
+        test_size=adaptive_test_size,
         random_state=random_state,
-        stratify=y,
+        stratify=y if use_stratify else None,
     )
 
     return {
